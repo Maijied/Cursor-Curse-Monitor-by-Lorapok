@@ -16,6 +16,11 @@ import {
   sanitizeStatsRefreshConfigForClient,
   writeStatsRefreshConfig,
 } from "../../_shared/stats-refresh-config.js";
+import {
+  readServiceUsageSyncConfig,
+  sanitizeServiceUsageSyncForClient,
+  writeServiceUsageSyncConfig,
+} from "../../_shared/service-usage-sync-config.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -34,9 +39,10 @@ export async function onRequestGet(context) {
   const readDenied = requirePermission(auth, "settings.read");
   if (readDenied) return readDenied;
 
-  const [statsRefresh, discordDigest, cache] = await Promise.all([
+  const [statsRefresh, discordDigest, serviceUsageSync, cache] = await Promise.all([
     readStatsRefreshConfig(env),
     readDiscordDigestConfig(env),
+    readServiceUsageSyncConfig(env),
     readStatsLiveCache(env),
   ]);
 
@@ -47,6 +53,7 @@ export async function onRequestGet(context) {
       managedJobs: MANAGED_CRON_JOBS,
       statsRefresh: sanitizeStatsRefreshConfigForClient(statsRefresh),
       discordDigest: sanitizeDiscordDigestConfigForClient(discordDigest),
+      serviceUsageSync: sanitizeServiceUsageSyncForClient(serviceUsageSync),
       cache: cache
         ? {
             refreshedAt: cache.refreshedAt,
@@ -76,7 +83,7 @@ export async function onRequestPut(context) {
   }
 
   try {
-    const [statsRefresh, discordDigest] = await Promise.all([
+    const [statsRefresh, discordDigest, serviceUsageSync] = await Promise.all([
       body.statsRefresh
         ? writeStatsRefreshConfig(env, {
             enabled:
@@ -107,6 +114,19 @@ export async function onRequestPut(context) {
             updatedBy: auth.email,
           })
         : readDiscordDigestConfig(env),
+      body.serviceUsageSync
+        ? writeServiceUsageSyncConfig(env, {
+            enabled:
+              typeof body.serviceUsageSync.enabled === "boolean"
+                ? body.serviceUsageSync.enabled
+                : undefined,
+            intervalMinutes:
+              body.serviceUsageSync.intervalMinutes != null
+                ? Number(body.serviceUsageSync.intervalMinutes)
+                : undefined,
+            updatedBy: auth.email,
+          })
+        : readServiceUsageSyncConfig(env),
     ]);
 
     return jsonConfigSaveResponse(
@@ -115,6 +135,7 @@ export async function onRequestPut(context) {
         ok: true,
         statsRefresh: sanitizeStatsRefreshConfigForClient(statsRefresh),
         discordDigest: sanitizeDiscordDigestConfigForClient(discordDigest),
+        serviceUsageSync: sanitizeServiceUsageSyncForClient(serviceUsageSync),
       },
       200,
       CORS_HEADERS

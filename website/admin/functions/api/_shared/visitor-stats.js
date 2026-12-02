@@ -2,6 +2,8 @@ import { putKvJsonSafe } from "./kv-put.js";
 
 const STATS_KEY = "stats:visitors";
 const DEFAULT_PROJECT_ID = "cursor-curse-by-lorapok";
+/** Cap visitor aggregate KV flushes (marketing beacons; Firestore remains secondary). */
+const VISITOR_KV_FLUSH_MS = 5 * 60 * 1000;
 
 export const DEFAULT_STATS = {
   websiteVisits: 0,
@@ -180,7 +182,13 @@ export async function incrementVisitorStats(env, channel) {
   stats.updatedAt = new Date().toISOString();
   stats.source = "kv";
   if (env.ADMIN_KV?.put) {
-    await putKvJsonSafe(env, STATS_KEY, stats);
+    const lastKvWrite = stats.kvFlushedAt ? Date.parse(String(stats.kvFlushedAt)) : NaN;
+    const shouldFlush =
+      Number.isNaN(lastKvWrite) || Date.now() - lastKvWrite >= VISITOR_KV_FLUSH_MS;
+    if (shouldFlush) {
+      stats.kvFlushedAt = stats.updatedAt;
+      await putKvJsonSafe(env, STATS_KEY, stats);
+    }
   }
   return stats;
 }

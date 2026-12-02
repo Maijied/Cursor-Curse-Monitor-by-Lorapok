@@ -194,7 +194,8 @@ export default function CronSchedulesCard() {
             Cron schedules
           </h3>
           <p className="text-sm text-[var(--color-muted)] mt-1">
-            Cloudflare <code className="text-xs">ccm-stats-cron</code> pings Mission Control every minute.
+            Cloudflare <code className="text-xs">ccm-stats-cron</code> pings Mission Control every 15 minutes
+            (cron <code className="text-xs">*/15 * * * *</code>); each job honors its interval below.
             Intervals below gate when each job actually runs. GitHub Actions weekly jobs are listed for
             reference — edit their cron in <code className="text-xs">ci-cd.yml</code>.
           </p>
