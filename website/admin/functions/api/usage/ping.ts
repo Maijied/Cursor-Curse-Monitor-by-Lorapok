@@ -9,6 +9,8 @@ const CORS_HEADERS = {
 
 const INSTALLS_PREFIX = "usage:install:";
 const INSTALLS_INDEX_KEY = "usage:installs:index";
+/** Minimum spacing between KV lastSeen writes (heartbeat is ~4m client-side). */
+const PING_KV_MIN_MS = 60 * 60 * 1000;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -89,11 +91,26 @@ export async function onRequestPost(context) {
   const key = `${INSTALLS_PREFIX}${installId}`;
   try {
     const existingRaw = await env.ADMIN_KV.get(key);
+    let skipInstallPut = false;
     if (existingRaw) {
       const existing = JSON.parse(existingRaw);
       record.firstSeenAt = existing.firstSeenAt || now;
+      const lastSeen = Date.parse(String(existing.lastSeenAt ?? ""));
+      const samePayload =
+        existing.os === record.os &&
+        existing.host === record.host &&
+        existing.version === record.version;
+      if (
+        samePayload &&
+        !Number.isNaN(lastSeen) &&
+        Date.now() - lastSeen < PING_KV_MIN_MS
+      ) {
+        skipInstallPut = true;
+      }
     }
-    await putKvJsonSafe(env, key, record);
+    if (!skipInstallPut) {
+      await putKvJsonSafe(env, key, record, { skipIfUnchanged: true });
+    }
 
     const index = await readIndex(env);
     if (!index.includes(installId)) {

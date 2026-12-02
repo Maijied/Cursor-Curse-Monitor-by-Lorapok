@@ -1,3 +1,5 @@
+import { putKvJsonSafe } from "./kv-put.js";
+
 /**
  * LEGAL-01 — process consent audit trail (aggregate counts only; no PII).
  */
@@ -105,14 +107,12 @@ export async function recordConsentChoice(env, choice) {
     stored = null;
   }
   const audit = applyConsentChoice(normalizeConsentAudit(stored), choice);
-  try {
-    await kv.put(CONSENT_AUDIT_KV_KEY, JSON.stringify(audit));
-  } catch (error) {
-    const msg = String(error instanceof Error ? error.message : error);
-    if (msg.includes("KV put() limit")) {
-      return { ok: false, error: "KV put() limit", audit };
-    }
-    throw error;
+  const put = await putKvJsonSafe(env, CONSENT_AUDIT_KV_KEY, audit);
+  if (put.quotaExceeded) {
+    return { ok: false, error: "KV put() limit", audit };
+  }
+  if (!put.ok) {
+    return { ok: false, error: put.reason ?? "Save failed", audit };
   }
   return { ok: true, audit };
 }

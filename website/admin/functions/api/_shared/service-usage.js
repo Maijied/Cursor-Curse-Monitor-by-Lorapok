@@ -24,6 +24,24 @@ function usageKvKey(month = utcMonthKey()) {
 }
 
 /**
+ * Serialize usage record for equality — omit volatile probe timestamps so
+ * `skipIfUnchanged` and pre-write checks are not defeated by `checkedAt`.
+ * @param {ReturnType<typeof normalizeServiceUsageRecord>} record
+ */
+export function stableServiceUsageBody(record) {
+  const services = record?.services && typeof record.services === "object" ? record.services : {};
+  const probesIn = record?.probes && typeof record.probes === "object" ? record.probes : {};
+  /** @type {Record<string, { ok: boolean; configured: boolean }>} */
+  const probes = {};
+  for (const [id, row] of Object.entries(probesIn)) {
+    if (!row || typeof row !== "object") continue;
+    const p = /** @type {Record<string, unknown>} */ (row);
+    probes[id] = { ok: Boolean(p.ok), configured: Boolean(p.configured) };
+  }
+  return JSON.stringify({ services, probes });
+}
+
+/**
  * @param {unknown} parsed
  */
 export function normalizeServiceUsageRecord(parsed) {
@@ -65,10 +83,29 @@ export async function writeServiceUsage(env, record, month = utcMonthKey()) {
   if (await shouldBlockKvWrites(env)) {
     return false;
   }
-  const result = await putKvJsonSafe(env, usageKvKey(month), {
-    ...record,
-    updatedAt: new Date().toISOString(),
-  }, { skipIfUnchanged: true });
+  const key = usageKvKey(month);
+  let unchanged = false;
+  try {
+    const raw = await env.ADMIN_KV?.get?.(key);
+    if (raw) {
+      const parsed = normalizeServiceUsageRecord(JSON.parse(raw));
+      unchanged = stableServiceUsageBody(parsed) === stableServiceUsageBody(record);
+    }
+  } catch {
+    unchanged = false;
+  }
+  if (unchanged) {
+    return true;
+  }
+  const result = await putKvJsonSafe(
+    env,
+    key,
+    {
+      ...record,
+      updatedAt: new Date().toISOString(),
+    },
+    { skipIfUnchanged: true }
+  );
   return Boolean(result.wrote || result.skipped);
 }
 
