@@ -321,8 +321,8 @@ Press **F5** in Cursor/VS Code to launch the Extension Development Host.
 
 ### Browser popup translations
 
-The browser popup has a starter English and Bangla message catalog. English is
-the fallback. Both catalogs live in [the browser extension source](browser-extension/public/_locales)
+The browser popup has starter English, Bangla, and Swedish message catalogs. English is
+the fallback. The catalogs live in [the browser extension source](browser-extension/public/_locales)
 and are covered by the browser extension's MPL-2.0 license.
 
 We plan to use [Weblate](https://weblate.org/) to coordinate translations and
