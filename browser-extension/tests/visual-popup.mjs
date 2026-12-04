@@ -38,7 +38,7 @@ try {
     executablePath: process.env.VISUAL_BROWSER_EXECUTABLE || undefined,
     args: ["--disable-lcd-text", "--font-render-hinting=none"],
   });
-  for (const [language, locale] of [["en", "en-US"], ["bn", "bn-BD"]]) {
+  for (const [language, locale] of [["en", "en-US"], ["bn", "bn-BD"], ["sv", "sv-SE"]]) {
     const messages = await json("_locales/" + language + "/messages.json");
     for (const width of [360, 480]) {
       const context = await browser.newContext({ locale, viewport: { width, height: 680 } });
