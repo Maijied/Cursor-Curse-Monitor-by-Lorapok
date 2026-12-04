@@ -1,0 +1,26 @@
+{
+  "loadingUsage": {
+    "message": "Läser in användning…"
+  },
+  "settings": {
+    "message": "Inställningar"
+  },
+  "refresh": {
+    "message": "Uppdatera"
+  },
+  "usageMeters": {
+    "message": "Användningsmätare"
+  },
+  "usageHelp": {
+    "message": "Hjälp om användning"
+  },
+  "connectToCursor": {
+    "message": "Anslut till Cursor först"
+  },
+  "signInWithBrowser": {
+    "message": "Logga in med webbläsaren"
+  },
+  "waitingForSignIn": {
+    "message": "Väntar på inloggning…"
+  }
+}
