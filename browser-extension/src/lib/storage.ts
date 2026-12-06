@@ -46,6 +46,8 @@ const DEFAULTS: ExtensionSettings = {
 const SETTINGS_KEY = "settings";
 const HISTORY_KEY = "usageHistoryV1";
 const SNAPSHOT_KEY = "lastSnapshot";
+/** Heartbeat bookkeeping lives outside `settings` so it never fires the settings listener. */
+const USAGE_PING_KEY = "usagePingState";
 
 const FIREFOX_PRODUCTION_EXTENSION_ID = "cursor-curse-monitor@lorapok.tech";
 
@@ -244,6 +246,17 @@ export async function getSnapshot(): Promise<DashboardSnapshot | null> {
   const key = storageKey(SNAPSHOT_KEY);
   const data = await browser.storage.local.get(key);
   return (data[key] as DashboardSnapshot) ?? null;
+}
+
+export async function getLastPingAttemptAt(): Promise<number> {
+  const key = storageKey(USAGE_PING_KEY);
+  const data = await browser.storage.local.get(key);
+  const raw = data[key] as { lastAttemptAt?: unknown } | undefined;
+  return typeof raw?.lastAttemptAt === "number" ? raw.lastAttemptAt : 0;
+}
+
+export async function setLastPingAttemptAt(at: number): Promise<void> {
+  await browser.storage.local.set({ [storageKey(USAGE_PING_KEY)]: { lastAttemptAt: at } });
 }
 
 export async function getOrCreateInstallId(): Promise<string> {

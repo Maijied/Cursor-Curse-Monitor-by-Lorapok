@@ -3,7 +3,16 @@ import { MESSAGE_TYPES } from "../lib/messaging";
 import { captureAuthFromCursorCookies } from "../lib/authCapture";
 import { refreshSnapshot } from "../lib/monitor";
 import { maybeShowProductNotice } from "../lib/productNotices";
-import { getOrCreateInstallId, getSettings, getSnapshot, saveToken, updateSettings } from "../lib/storage";
+import { classifySettingsChange } from "../lib/settingsChanges";
+import {
+  extensionStorageKey,
+  getLastPingAttemptAt,
+  getOrCreateInstallId,
+  getSettings,
+  getSnapshot,
+  saveToken,
+  setLastPingAttemptAt,
+} from "../lib/storage";
 import { emailFromCursorToken } from "@lorapok/cursor-monitor-shared";
 
 declare const __EXTENSION_VERSION__: string;
@@ -110,16 +119,23 @@ async function scheduleAlarm(): Promise<void> {
 }
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.settings) {
-    const oldActive = (changes.settings.oldValue as { activeAccountId?: string | null } | undefined)
-      ?.activeAccountId;
-    const newActive = (changes.settings.newValue as { activeAccountId?: string | null } | undefined)
-      ?.activeAccountId;
-    if (oldActive !== newActive) {
-      warnedAtThreshold = false;
-    }
+  const settingsChange = changes[extensionStorageKey("settings")];
+  if (area !== "local" || !settingsChange) return;
+
+  // Only react to real, user-meaningful edits. Reacting to every write (including
+  // the worker's own bookkeeping) created a ping/refresh feedback loop on Firefox.
+  const change = classifySettingsChange(
+    settingsChange.oldValue as Record<string, unknown> | undefined,
+    settingsChange.newValue as Record<string, unknown> | undefined
+  );
+  if (change.accountSwitched) {
+    warnedAtThreshold = false;
+  }
+  if (change.reschedule) {
     void scheduleAlarm();
-    void scheduleHeartbeatAlarm();
+    void scheduleHeartbeatAlarm({ pingNow: false });
+  }
+  if (change.refresh) {
     void runRefresh();
   }
 });
@@ -144,13 +160,22 @@ void runRefresh();
 
 const HEARTBEAT_MINUTES = 4;
 
+/** Never ping more often than this, whatever triggers the call. */
+const HEARTBEAT_MIN_GAP_MS = (HEARTBEAT_MINUTES * 60 - 30) * 1000;
+
 async function sendUsageHeartbeat(): Promise<void> {
   const settings = await getSettings();
   if (!settings.anonymousUsageStats) return;
 
+  // Throttle on the last *attempt* (success or failure), stored outside `settings`.
+  const now = Date.now();
+  const lastAttemptAt = await getLastPingAttemptAt();
+  if (now - lastAttemptAt < HEARTBEAT_MIN_GAP_MS) return;
+  await setLastPingAttemptAt(now);
+
   const installId = await getOrCreateInstallId();
   try {
-    const res = await fetch("https://cursor-dev.lorapok.tech/api/usage/ping", {
+    await fetch("https://cursor-dev.lorapok.tech/api/usage/ping", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -160,18 +185,19 @@ async function sendUsageHeartbeat(): Promise<void> {
         version: __EXTENSION_VERSION__,
       }),
     });
-    if (res.ok) {
-      await updateSettings({ lastPingDay: new Date().toISOString().slice(0, 10) });
-    }
+    // Intentionally no `settings` write here: it would re-fire the storage
+    // listener. The server answers 429 to bursts; there is nothing to retry.
   } catch {
     /* ignore */
   }
 }
 
-async function scheduleHeartbeatAlarm(): Promise<void> {
+async function scheduleHeartbeatAlarm(opts: { pingNow?: boolean } = {}): Promise<void> {
   const settings = await getSettings();
   await browser.alarms.clear("usage-heartbeat");
   if (!settings.anonymousUsageStats) return;
   await browser.alarms.create("usage-heartbeat", { periodInMinutes: HEARTBEAT_MINUTES });
-  void sendUsageHeartbeat();
+  if (opts.pingNow ?? true) {
+    void sendUsageHeartbeat();
+  }
 }
