@@ -1,5 +1,6 @@
 import { jsonResponse } from "../_shared/auth.js";
 import { putKvJsonSafe } from "../_shared/kv-put.js";
+import { isPingBurst, PING_MIN_INTERVAL_SECONDS } from "../_shared/usage-ping-guard.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -72,6 +73,14 @@ export async function onRequestPost(context) {
   const installId = normalizeInstallId(body?.installId);
   if (!installId) {
     return jsonResponse({ error: "installId must be a UUID" }, 400, CORS_HEADERS);
+  }
+
+  if (await isPingBurst(installId, { waitUntil: context.waitUntil?.bind(context) })) {
+    return jsonResponse(
+      { error: "Too many pings", retryAfterSeconds: PING_MIN_INTERVAL_SECONDS },
+      429,
+      { ...CORS_HEADERS, "Retry-After": String(PING_MIN_INTERVAL_SECONDS) }
+    );
   }
 
   if (!env.ADMIN_KV?.put || !env.ADMIN_KV?.get) {
